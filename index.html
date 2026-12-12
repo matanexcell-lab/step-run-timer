@@ -38,6 +38,10 @@ h2{font-size:17px;margin:26px 0 8px}
 .hist{list-style:none;padding:0;margin:0}
 .hist li{background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .hist b{color:var(--run)}
+#pk{position:fixed;inset:0;background:#000;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pk.on{display:flex}
+#pkTxt{color:#3a3a3a;font-size:22px;text-align:center;line-height:1.6;font-variant-numeric:tabular-nums}
+#pkHint{color:#262626;font-size:14px}
 .dbg{font-size:12px;color:var(--mute);margin-top:6px;direction:ltr;text-align:center;font-variant-numeric:tabular-nums}
 </style>
 </head>
@@ -58,6 +62,7 @@ h2{font-size:17px;margin:26px 0 8px}
   <div class="pct"><span id="pRun">ריצה 0%</span><span id="pWalk">הליכה 0%</span></div>
 
   <button id="go">התחל</button>
+  <button class="ghost" id="pocket" style="display:none">מצב כיס (מסך שחור)</button>
   <div class="err" id="err"></div>
   <div class="dbg" id="dbg"></div>
 
@@ -74,6 +79,7 @@ h2{font-size:17px;margin:26px 0 8px}
   <button class="ghost" id="clr">מחק היסטוריה</button>
 </main>
 
+<div id="pk"><div id="pkTxt"></div><div id="pkHint">החזק לחוץ 2 שניות כדי לצאת</div></div>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -84,7 +90,7 @@ const SENS = [null, {t:2.2,n:'נמוכה מאוד'}, {t:1.6,n:'נמוכה'}, {t:
 
 let running = false, wake = null, timer = null;
 let stepsBy = {RUN:0, WALK:0}, pending = 0;
-let steps = [], totalSteps = 0, sec = {RUN:0, WALK:0, STOP:0}, startT = 0, lastTick = 0, cur = 'STOP';
+let steps = [], totalSteps = 0, sec = {RUN:0, WALK:0, STOP:0}, startWall = 0, lastTick = 0, cur = 'STOP';
 // signal processing state
 let lp = 9.8, avg = 9.8, above = false, peak = 0, lastStep = 0;
 
@@ -131,7 +137,22 @@ function tick() {
   // steps of the last second go to the current state (first steps after a stop count as walking)
   stepsBy[cur === 'RUN' ? 'RUN' : 'WALK'] += pending; pending = 0;
   render(spm, now);
+  if ($('pk').classList.contains('on')) pkRender();
+  saveLive();
 }
+
+// ---- keep the running workout in storage so a refresh doesn't lose it ----
+function saveLive() {
+  try { localStorage.setItem('live', JSON.stringify({startWall, sec, stepsBy, totalSteps})); } catch(e) {}
+}
+function loadLive() {
+  try {
+    const l = JSON.parse(localStorage.getItem('live') || 'null');
+    if (l && Date.now() - l.startWall < 12 * 3600 * 1000) return l;
+  } catch(e) {}
+  return null;
+}
+function clearLive() { try { localStorage.removeItem('live'); } catch(e) {} }
 
 function render(spm, now) {
   $('state').className = 'state ' + (running ? cur : '');
@@ -140,7 +161,7 @@ function render(spm, now) {
   $('tRun').textContent = fmt(sec.RUN); $('tWalk').textContent = fmt(sec.WALK);
   $('steps').textContent = totalSteps;
   $('sRun').textContent = `${stepsBy.RUN} צעדים`; $('sWalk').textContent = `${stepsBy.WALK} צעדים`;
-  $('tTot').textContent = fmt(running ? (now - startT)/1000 : sec.RUN + sec.WALK + sec.STOP);
+  $('tTot').textContent = fmt(running ? (Date.now() - startWall)/1000 : sec.RUN + sec.WALK + sec.STOP);
   const mv = sec.RUN + sec.WALK, pr = mv ? sec.RUN / mv * 100 : 0;
   $('bRun').style.width = pr + '%'; $('bWalk').style.width = (mv ? 100 - pr : 0) + '%';
   $('pRun').textContent = `ריצה ${Math.round(pr)}%`; $('pWalk').textContent = `הליכה ${mv ? Math.round(100-pr) : 0}%`;
@@ -148,7 +169,7 @@ function render(spm, now) {
 
 function showErr(m) { $('err').textContent = m; $('err').style.display = 'block'; }
 
-async function start() {
+async function start(resume) {
   $('err').style.display = 'none';
   if (typeof DeviceMotionEvent === 'undefined') return showErr('הדפדפן הזה לא תומך בחיישן תנועה.');
   if (!window.isSecureContext) return showErr('צריך לפתוח את העמוד בכתובת https (למשל GitHub Pages).');
@@ -156,7 +177,14 @@ async function start() {
     try { if (await DeviceMotionEvent.requestPermission() !== 'granted') return showErr('לא ניתנה הרשאה לחיישן התנועה.'); }
     catch(e) { return showErr('לא ניתנה הרשאה לחיישן התנועה.'); }
   }
-  steps = []; totalSteps = 0; stepsBy = {RUN:0, WALK:0}; pending = 0; sec = {RUN:0, WALK:0, STOP:0}; cur = 'STOP';
+  steps = []; pending = 0; cur = 'STOP';
+  if (resume) {
+    sec = resume.sec; stepsBy = resume.stepsBy; totalSteps = resume.totalSteps; startWall = resume.startWall;
+    $('err').textContent = 'האימון שהיה פתוח חודש מהנקודה שבה נעצר.'; $('err').style.display = 'block';
+    setTimeout(() => { $('err').style.display = 'none'; }, 4000);
+  } else {
+    totalSteps = 0; stepsBy = {RUN:0, WALK:0}; sec = {RUN:0, WALK:0, STOP:0}; startWall = Date.now();
+  }
   lp = avg = 9.8; above = false; lastStep = 0;
   let got = false;
   const probe = () => { got = true; window.removeEventListener('devicemotion', probe); };
@@ -164,17 +192,34 @@ async function start() {
   window.addEventListener('devicemotion', onMotion);
   setTimeout(() => { if (running && !got) showErr('לא מתקבלים נתונים מהחיישן. ב-Chrome: הגדרות ← הגדרות אתר ← חיישני תנועה ← לאפשר.'); }, 2500);
   try { wake = await navigator.wakeLock?.request('screen'); } catch(e) {}
-  running = true; startT = lastTick = performance.now();
+  running = true; lastTick = performance.now(); saveLive();
   timer = setInterval(tick, 1000);
   $('go').textContent = 'עצור'; $('go').className = 'stop';
+  $('pocket').style.display = 'block';
 }
 
+// ---- pocket mode: black screen that ignores touches; screen stays on so sensors keep working ----
+let pkTimer = null;
+function pkRender() {
+  $('pkTxt').innerHTML = `ריצה ${fmt(sec.RUN)} · ${stepsBy.RUN} צעדים<br>הליכה ${fmt(sec.WALK)} · ${stepsBy.WALK} צעדים`;
+}
+$('pocket').onclick = async () => {
+  $('pk').classList.add('on'); pkRender();
+  try { await document.documentElement.requestFullscreen?.(); } catch(e) {}
+};
+function pkExit() { $('pk').classList.remove('on'); try { document.fullscreenElement && document.exitFullscreen(); } catch(e) {} }
+const pk = $('pk');
+['touchstart','mousedown'].forEach(ev => pk.addEventListener(ev, e => { e.preventDefault(); clearTimeout(pkTimer); pkTimer = setTimeout(pkExit, 2000); }, {passive:false}));
+['touchend','touchcancel','mouseup'].forEach(ev => pk.addEventListener(ev, () => clearTimeout(pkTimer)));
+pk.addEventListener('touchmove', e => e.preventDefault(), {passive:false});
+
 function stop() {
-  running = false; clearInterval(timer);
+  running = false; clearInterval(timer); clearLive();
   stepsBy[cur === 'RUN' ? 'RUN' : 'WALK'] += pending; pending = 0;
   window.removeEventListener('devicemotion', onMotion);
   try { wake?.release(); } catch(e) {} wake = null;
   $('go').textContent = 'התחל'; $('go').className = '';
+  $('pocket').style.display = 'none'; pkExit();
   const mv = sec.RUN + sec.WALK;
   if (mv > 10) saveHist({d: Date.now(), run: sec.RUN, walk: sec.WALK, stop: sec.STOP, steps: totalSteps, sr: stepsBy.RUN, sw: stepsBy.WALK});
   render(0, performance.now());
@@ -185,7 +230,7 @@ document.addEventListener('visibilitychange', async () => {
   if (running && document.visibilityState === 'visible') { try { wake = await navigator.wakeLock?.request('screen'); } catch(e) {} lastTick = performance.now(); }
 });
 
-$('go').onclick = () => running ? stop() : start();
+$('go').onclick = () => running ? stop() : start(loadLive());
 
 function loadHist() { try { return JSON.parse(localStorage.getItem('hist') || '[]'); } catch(e) { return []; } }
 function saveHist(r) { const h = loadHist(); h.unshift(r); try { localStorage.setItem('hist', JSON.stringify(h.slice(0, 50))); } catch(e) {} drawHist(); }
@@ -200,6 +245,15 @@ function drawHist() {
 }
 $('clr').onclick = () => { try { localStorage.removeItem('hist'); } catch(e) {} drawHist(); };
 drawHist(); render(0, 0);
+// a workout was running before the refresh: pick it up automatically
+const pendingLive = loadLive();
+if (pendingLive) {
+  sec = pendingLive.sec; stepsBy = pendingLive.stepsBy; totalSteps = pendingLive.totalSteps; render(0, 0);
+  $('go').textContent = 'המשך אימון';
+  $('err').textContent = 'יש אימון שמור. לחץ "המשך אימון" כדי להמשיך מאותה נקודה.'; $('err').style.display = 'block';
+  // browsers without a permission prompt can resume on their own
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') start(pendingLive);
+}
 }
 </script>
 </body>
