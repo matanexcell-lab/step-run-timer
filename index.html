@@ -194,7 +194,7 @@ async function start(resume) {
   try { wake = await navigator.wakeLock?.request('screen'); } catch(e) {}
   running = true; lastTick = performance.now(); saveLive();
   timer = setInterval(tick, 1000);
-  $('go').textContent = 'עצור'; $('go').className = 'stop';
+  $('go').textContent = 'סיים אימון'; $('go').className = 'stop';
   $('pocket').style.display = 'block';
 }
 
