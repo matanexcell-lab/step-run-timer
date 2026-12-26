@@ -3,257 +3,489 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101418">
-<title>מד ריצה לפי צעדים</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<title>ריצה: מסלול וצעדים</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{--bg:#101418;--card:#1a2026;--ink:#eef2f5;--mute:#8b98a5;--run:#ff6b35;--walk:#3fb6a8;--stop:#56616c}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-main{max-width:520px;margin:0 auto;padding:18px 16px 40px}
-h1{font-size:20px;font-weight:500;margin:0 0 14px;color:var(--mute)}
-.state{border-radius:22px;padding:22px 18px;text-align:center;background:var(--stop);transition:background .4s}
-.state.RUN{background:var(--run)}.state.WALK{background:var(--walk)}
-.state .lbl{font-size:44px;font-weight:700;line-height:1.05}
-.state .spm{font-size:18px;opacity:.9;margin-top:6px;font-variant-numeric:tabular-nums}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.box{background:var(--card);border-radius:16px;padding:14px}
-.box .k{font-size:14px;color:var(--mute)}
-.box .v{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
-.box .sub{font-size:16px;font-weight:500;color:var(--ink);opacity:.85;font-variant-numeric:tabular-nums}
-.box.run .v{color:var(--run)}.box.walk .v{color:var(--walk)}
-.bar{height:14px;border-radius:7px;background:var(--card);overflow:hidden;margin-top:12px;display:flex}
-.bar i{display:block;height:100%;transition:width .5s}
-.pct{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:6px}
-button{font:inherit;font-size:20px;font-weight:700;border:0;border-radius:16px;padding:16px;width:100%;margin-top:16px;cursor:pointer;color:#101418;background:var(--ink);min-height:56px}
-button.stop{background:#e5484d;color:#fff}
-button.ghost{background:var(--card);color:var(--ink);font-size:16px;font-weight:500;margin-top:10px;min-height:48px}
-.set{background:var(--card);border-radius:16px;padding:14px;margin-top:16px}
-.set label{display:flex;justify-content:space-between;font-size:15px}
-input[type=range]{direction:ltr;width:100%;accent-color:var(--run);height:36px}
-.note{font-size:13px;color:var(--mute);margin-top:8px}
-.err{background:#3a1d1f;color:#ffb4b4;border-radius:12px;padding:12px;margin-top:12px;font-size:15px;display:none}
-h2{font-size:17px;margin:26px 0 8px}
-.hist{list-style:none;padding:0;margin:0}
-.hist li{background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.hist b{color:var(--run)}
-#pk{position:fixed;inset:0;background:#000;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;touch-action:none;user-select:none;-webkit-user-select:none}
-#pk.on{display:flex}
-#pkTxt{color:#3a3a3a;font-size:22px;text-align:center;line-height:1.6;font-variant-numeric:tabular-nums}
-#pkHint{color:#262626;font-size:14px}
-.dbg{font-size:12px;color:var(--mute);margin-top:6px;direction:ltr;text-align:center;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;height:100dvh;font:16px/1.4 system-ui,sans-serif;color:#14213a;background:#fff;overflow:hidden}
+#map{flex:1;min-height:0;z-index:0}
+#panel,#run{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #d5dae3}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+#dist{font-size:34px;font-weight:700;line-height:1.1}
+#info{font-size:14px;color:#4a566d}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+button,select{font:inherit;font-size:14px;min-height:44px;border:0;border-radius:10px;background:#e9edf4;color:#14213a;padding:4px 6px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid #d4145a}
+button:disabled{opacity:.4}
+button.main{background:#14213a;color:#fff}
+button[aria-pressed=true]{background:#d4145a;color:#fff}
+select{font-size:16px}
+label{font-size:14px;color:#4a566d;display:flex;align-items:center;gap:6px}
+#msg{position:fixed;top:12px;left:60px;right:60px;margin:auto;width:fit-content;background:#14213a;color:#fff;padding:8px 14px;border-radius:10px;font-size:15px;text-align:center;z-index:1000}
+#msg:empty{display:none}
+#list{max-height:32vh;overflow:auto;margin-top:8px}
+#list div{display:flex;gap:6px;margin-top:6px}
+#list div button:first-child{flex:1;text-align:start;padding-inline:12px}
+[hidden]{display:none!important}
+#start{width:100%;min-height:50px;background:#d4145a;color:#fff;font-size:18px;font-weight:700}
+.nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));text-align:center;font-size:13px;color:#4a566d}
+.nums b{display:block;font-size:25px;line-height:1.2;color:#14213a;font-variant-numeric:tabular-nums}
+#rs{text-align:center;font-weight:700;min-height:24px;margin-top:6px}
+#rs.off{color:#b80d4a}
+.four{grid-template-columns:1.2fr 1fr 1fr 1fr}
+#st{display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:6px 14px;margin-bottom:8px;background:#d5dae3;transition:background .4s}
+#st.RUN{background:#ff8a5c}#st.WALK{background:#5cc9bc}
+#st b{font-size:24px}#st span{font-variant-numeric:tabular-nums}
+.bar{display:flex;height:10px;border-radius:5px;background:#d5dae3;overflow:hidden;margin-top:8px}
+.bar i{display:block;background:#ff8a5c}.bar i+i{background:#5cc9bc}
+.split{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-top:4px;font-variant-numeric:tabular-nums}
+.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+#set{max-height:36vh;overflow:auto;margin-top:8px}
+#set label{justify-content:space-between;color:#14213a}
+#set input{direction:ltr;width:100%;height:36px;accent-color:#d4145a}
+#set p{font-size:13px;color:#4a566d;margin:4px 0}
+#list p{margin:8px 0 0;padding:8px 12px;background:#f3f5f9;border-radius:10px;font-size:14px}
+#pk{position:fixed;inset:0;background:#000;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;touch-action:none;user-select:none;-webkit-user-select:none;color:#5a5a5a;text-align:center}
+#pkTxt{font-size:22px;line-height:1.6;white-space:pre-line;font-variant-numeric:tabular-nums}
+#pkHint{font-size:14px}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.three button{min-height:52px;font-size:16px}
+.pt{background:#fff;border:4px solid #d4145a;border-radius:50%}
+.pt.first{background:#14213a;border-color:#14213a;box-shadow:0 0 0 3px #fff}
+.km{background:#14213a;color:#fff;border-radius:9px;font:700 12px/18px system-ui,sans-serif;text-align:center}
 </style>
 </head>
 <body>
-<main>
-  <h1>מד ריצה לפי צעדים</h1>
-
-  <div class="state" id="state"><div class="lbl" id="lbl">מוכן</div><div class="spm" id="spm">— צעדים/דקה</div></div>
-
-  <div class="grid">
-    <div class="box run"><div class="k">זמן ריצה</div><div class="v" id="tRun">0:00</div><div class="sub" id="sRun">0 צעדים</div></div>
-    <div class="box walk"><div class="k">זמן הליכה</div><div class="v" id="tWalk">0:00</div><div class="sub" id="sWalk">0 צעדים</div></div>
-    <div class="box"><div class="k">צעדים</div><div class="v" id="steps">0</div></div>
-    <div class="box"><div class="k">זמן כולל</div><div class="v" id="tTot">0:00</div></div>
+<div id="map" dir="ltr"></div>
+<div id="msg" role="status">טוען מפה…</div>
+<div id="run" hidden>
+  <div id="st"><b id="sl">עומד</b><span id="sp"></span></div>
+  <div class="nums"><div><b id="rt">0:00</b>זמן</div><div><b id="rd">0.00</b>ק"מ שרצת</div><div><b id="rl">0.00</b>ק"מ נותרו</div><div><b id="rp">-</b>קצב לק"מ</div></div>
+  <div class="bar"><i id="b1"></i><i id="b2"></i></div>
+  <div class="split"><span id="x1"></span><span id="x2"></span></div>
+  <div id="rs" role="status"></div>
+  <div class="row four"><button id="pause" class="main">השהה</button><button id="pocket">מצב כיס</button><button id="follow">מרכז אותי</button><button id="stop">סיים</button></div>
+</div>
+<div id="panel">
+  <div class="top">
+    <div><div id="dist">0.00 ק"מ</div><div id="info"></div></div>
+    <label>קצב לק"מ <select id="pace"></select></label>
   </div>
-
-  <div class="bar"><i id="bRun" style="width:0;background:var(--run)"></i><i id="bWalk" style="width:0;background:var(--walk)"></i></div>
-  <div class="pct"><span id="pRun">ריצה 0%</span><span id="pWalk">הליכה 0%</span></div>
-
-  <button id="go">התחל</button>
-  <button class="ghost" id="pocket" style="display:none">מצב כיס (מסך שחור)</button>
-  <div class="err" id="err"></div>
-  <div class="dbg" id="dbg"></div>
-
-  <div class="set">
-    <label for="thr"><span>סף ריצה</span><span id="thrV">140 צעדים/דקה</span></label>
-    <input type="range" id="thr" min="110" max="170" step="5" value="140">
-    <label for="sens"><span>רגישות זיהוי צעד</span><span id="sensV">בינונית</span></label>
-    <input type="range" id="sens" min="1" max="5" step="1" value="3">
-    <div class="note">מעל הסף זה נספר כריצה, מתחת לסף כהליכה, ואם לא זוהה צעד במשך 3 שניות זה נספר כעמידה. החזק את הטלפון ביד או שים אותו ברצועה על הזרוע, והשאר את המסך דלוק.</div>
+  <button id="start">התחל ריצה</button>
+  <div class="row">
+    <button id="undo" class="main">בטל אחרון</button>
+    <button id="loop">סגור מעגל</button>
+    <button id="back">הלוך-חזור</button>
+    <button id="clear">נקה הכול</button>
   </div>
-
-  <h2>אימונים קודמים</h2>
-  <ul class="hist" id="hist"></ul>
-  <button class="ghost" id="clr">מחק היסטוריה</button>
-</main>
-
-<div id="pk"><div id="pkTxt"></div><div id="pkHint">החזק לחוץ 2 שניות כדי לצאת</div></div>
+  <div class="row">
+    <button id="snap" aria-pressed="false">היצמד לרחוב</button>
+    <button id="gps" aria-pressed="false">המיקום שלי</button>
+    <button id="saved">שמורים</button>
+    <button id="share">שתף</button>
+  </div>
+  <div class="row two">
+    <button id="hist">היסטוריה</button>
+    <button id="cfg">הגדרות צעדים</button>
+  </div>
+  <div id="list" hidden></div>
+  <div id="set" hidden>
+    <label for="thr">סף ריצה <span id="thrV"></span></label>
+    <input type="range" id="thr" min="110" max="170" step="5">
+    <label for="sens">רגישות זיהוי צעד <span id="sensV"></span></label>
+    <input type="range" id="sens" min="1" max="5" step="1">
+    <p>מעל הסף נספר כריצה, מתחתיו כהליכה. בלי צעד במשך 3 שניות נספר כעמידה.</p>
+  </div>
+</div>
+<div id="pk" hidden><div id="pkTxt"></div><div id="pkHint">החזק לחוץ 2 שניות כדי לצאת</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
-const fmt = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
-  return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}`; };
-const NAMES = {RUN:'רץ', WALK:'הולך', STOP:'עומד'};
-const SENS = [null, {t:2.2,n:'נמוכה מאוד'}, {t:1.6,n:'נמוכה'}, {t:1.1,n:'בינונית'}, {t:0.8,n:'גבוהה'}, {t:0.55,n:'גבוהה מאוד'}];
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('route.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('route.' + k, JSON.stringify(v)); return true; } catch { return false; } }
+};
+let msgTimer;
+const say = (t, ms = 3500) => { $('msg').textContent = t; clearTimeout(msgTimer); if (ms) msgTimer = setTimeout(() => $('msg').textContent = '', ms); };
 
-let running = false, wake = null, timer = null;
-let stepsBy = {RUN:0, WALK:0}, pending = 0;
-let steps = [], totalSteps = 0, sec = {RUN:0, WALK:0, STOP:0}, startWall = 0, lastTick = 0, cur = 'STOP';
-// signal processing state
-let lp = 9.8, avg = 9.8, above = false, peak = 0, lastStep = 0;
+const view = store.get('view', null);
+const map = L.map('map', { doubleClickZoom: false }).setView(view ? view.c : [31.9, 34.9], view ? view.z : 8);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
+map.on('moveend', () => { const c = map.getCenter(); store.set('view', { c: [c.lat, c.lng], z: map.getZoom() }); });
+new ResizeObserver(() => map.invalidateSize()).observe($('map'));
 
-let thr = 140, sensT = 1.1;
-try { thr = +localStorage.getItem('thr') || 140; const s = +localStorage.getItem('sens') || 3; $('sens').value = s; sensT = SENS[s].t; } catch(e) {}
-$('thr').value = thr;
-const showSet = () => { $('thrV').textContent = `${thr} צעדים/דקה`; $('sensV').textContent = SENS[$('sens').value].n; };
-showSet();
-$('thr').oninput = e => { thr = +e.target.value; showSet(); try{localStorage.setItem('thr', thr)}catch(e){} };
-$('sens').oninput = e => { sensT = SENS[e.target.value].t; showSet(); try{localStorage.setItem('sens', e.target.value)}catch(e){} };
+// Each point: {ll:[lat,lng], leg:null|{co:[[lat,lng]..], st:straight, wait:bool}}. The leg leads from the previous point.
+let run = null, pts = [], past = [], snap = store.get('snap2', false);
+const layer = L.layerGroup().addTo(map);
+const dist = (a, b) => map.distance(a, b);
+const len = co => co.reduce((s, c, i) => i ? s + dist(co[i - 1], c) : 0, 0);
+const remember = () => { past.push(pts.slice()); if (past.length > 200) past.shift(); };
 
+// Walking route between two points, one request at a time
+let queue = Promise.resolve();
+function makeLeg(a, b, straight = !snap) {
+  const leg = { co: [a.ll, b.ll], st: straight, wait: !straight };
+  if (!straight) queue = queue.then(() => fetchLeg(a, b, leg));
+  return leg;
+}
+async function fetchLeg(a, b, leg) {
+  if (!pts.some(p => p.leg === leg)) { leg.wait = false; return; }
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const q = [a, b].map(p => p.ll[1].toFixed(6) + ',' + p.ll[0].toFixed(6)).join(';');
+    const r = await fetch('https://routing.openstreetmap.de/routed-foot/route/v1/foot/' + q + '?overview=full&geometries=geojson', { signal: ctl.signal });
+    const j = await r.json(); clearTimeout(t);
+    const co = j.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+    const s = co[0], e = co[co.length - 1];
+    // Off the known paths, or a long way round: keep the straight line exactly where the user tapped
+    if (dist(s, a.ll) < 20 && dist(e, b.ll) < 20 && len(co) < dist(a.ll, b.ll) * 1.6 + 20) {
+      leg.co = co;
+      b.ll = e;
+      if (!a.leg) a.ll = s;
+    }
+  } catch { say('לא הצלחתי לחשב לפי רחובות, צויר קו ישר'); }
+  leg.wait = false;
+  draw();
+}
+
+function add(ll) {
+  remember();
+  const p = { ll, leg: null }, prev = pts[pts.length - 1];
+  pts = [...pts, p];
+  if (prev) p.leg = makeLeg(prev, p);
+  draw();
+}
+function move(i, ll) {
+  remember();
+  const p = { ll, leg: null }, n = pts.slice();
+  n[i] = p;
+  if (n[i + 1]) n[i + 1] = { ll: n[i + 1].ll, leg: null };
+  pts = n;
+  if (i) p.leg = makeLeg(n[i - 1], p, pts0Straight(i));
+  if (n[i + 1]) n[i + 1].leg = makeLeg(p, n[i + 1], pts0Straight(i + 1));
+  draw();
+}
+// A dragged leg keeps the mode it was drawn in
+const pts0Straight = i => past[past.length - 1][i].leg.st;
+
+function draw() {
+  layer.clearLayers();
+  const legs = pts.filter(p => p.leg).map(p => p.leg);
+  for (const g of legs) L.polyline(g.co, { color: '#d4145a', weight: 6, opacity: g.wait ? .35 : .85, interactive: false }).addTo(layer);
+  let total = 0, next = 1000;
+  for (const g of legs) for (let i = 1; i < g.co.length; i++) {
+    const a = g.co[i - 1], b = g.co[i], d = dist(a, b);
+    while (d && total + d >= next) {
+      const f = (next - total) / d;
+      L.marker([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], { interactive: false, icon: L.divIcon({ className: 'km', html: String(next / 1000), iconSize: [24, 18] }) }).addTo(layer);
+      next += 1000;
+    }
+    total += d;
+  }
+  pts.forEach((p, i) => {
+    const m = L.marker(p.ll, { draggable: !run, interactive: !run, zIndexOffset: i ? 0 : 500, icon: L.divIcon({ className: 'pt' + (i ? '' : ' first'), iconSize: [20, 20] }) }).addTo(layer);
+    m.on('click', () => { if (i !== pts.length - 1) add(p.ll.slice()); });
+    m.on('dragend', () => { const l = m.getLatLng(); move(i, [l.lat, l.lng]); });
+  });
+  $('dist').textContent = (total / 1000).toFixed(2) + ' ק"מ';
+  const s = Math.round(total / 1000 * $('pace').value), h = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), two = n => String(n).padStart(2, '0');
+  $('info').textContent = !pts.length ? 'לחץ על המפה כדי להתחיל' : pts.length < 2 ? 'לחץ על הנקודה הבאה' : 'זמן משוער ' + (h ? h + ':' + two(mm) : mm) + ':' + two(s % 60) + ' · ' + pts.length + ' נקודות';
+  $('undo').disabled = !past.length;
+  $('clear').disabled = !pts.length;
+  $('loop').disabled = $('back').disabled = pts.length < 2;
+  $('share').disabled = pts.length < 2;
+  $('start').textContent = pts.length < 2 ? 'התחל בלי מסלול' : 'התחל ריצה';
+  store.set('now', pack());
+}
+const pack = () => pts.map(p => ({ ll: p.ll, co: p.leg && p.leg.co, st: !!(p.leg && p.leg.st) }));
+const unpack = a => a.map((p, i) => ({ ll: p.ll, leg: i ? { co: p.co, st: p.st, wait: false } : null }));
+const fit = () => { if (pts.length) map.fitBounds(L.latLngBounds(pts.flatMap(p => p.leg ? p.leg.co : [p.ll])), { padding: [40, 40], maxZoom: 17 }); };
+
+for (let s = 240; s <= 720; s += 15) $('pace').add(new Option(Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), s));
+$('pace').value = store.get('pace', 360);
+$('pace').onchange = () => { store.set('pace', +$('pace').value); draw(); };
+
+map.on('click', e => run || add([e.latlng.lat, e.latlng.lng]));
+$('undo').onclick = () => { if (past.length) { pts = past.pop(); draw(); } };
+$('clear').onclick = () => { remember(); pts = []; draw(); say('נוקה. "בטל אחרון" מחזיר את המסלול'); };
+$('loop').onclick = () => add(pts[0].ll.slice());
+$('back').onclick = () => {
+  if (pts.some(p => p.leg && p.leg.wait)) return say('רגע, המסלול עוד מחושב');
+  remember();
+  const r = [];
+  for (let i = pts.length - 1; i; i--) r.push({ ll: pts[i - 1].ll, leg: { co: pts[i].leg.co.slice().reverse(), st: pts[i].leg.st, wait: false } });
+  pts = [...pts, ...r];
+  draw();
+};
+const showSnap = () => { $('snap').setAttribute('aria-pressed', snap); };
+$('snap').onclick = () => { snap = !snap; store.set('snap2', snap); showSnap(); say(snap ? 'הקטעים הבאים ייצמדו לרחובות' : 'ציור חופשי: הקו עובר בדיוק איפה שלחצת'); };
+
+// Live location
+let watch = null, dot = null, centre = false;
+function gps(on, quiet) {
+  if (!on) { navigator.geolocation.clearWatch(watch); watch = null; if (dot) dot.remove(); dot = null; $('gps').setAttribute('aria-pressed', false); return; }
+  if (!navigator.geolocation) return quiet || say('אין גישה למיקום בדפדפן הזה');
+  centre = true;
+  $('gps').setAttribute('aria-pressed', true);
+  watch = navigator.geolocation.watchPosition(p => {
+    const l = [p.coords.latitude, p.coords.longitude];
+    if (!dot) dot = L.circleMarker(l, { radius: 8, color: '#fff', weight: 3, fillColor: '#1a63ff', fillOpacity: 1, interactive: false }).addTo(map);
+    dot.setLatLng(l);
+    if (centre) { centre = false; map.setView(l, Math.max(map.getZoom(), 16)); }
+    if (run) fix(l, p.coords.accuracy);
+  }, e => { if (run && e.code !== 1) return void (run.on && status('מחכה לקליטת GPS…', true)); if (e.code === 1 || !dot) { gps(false); if (!quiet) { say('לא התקבל מיקום. בדוק שאישרת גישה למיקום'); if (run && run.on) pauseRun(); } } }, { enableHighAccuracy: true, timeout: 15000 });
+}
+$('gps').onclick = () => gps(watch === null);
+
+// Steps: same detection, settings and history keys as the original step timer
+const SENS = [null, [2.2, 'נמוכה מאוד'], [1.6, 'נמוכה'], [1.1, 'בינונית'], [.8, 'גבוהה'], [.55, 'גבוהה מאוד']];
+const NAMES = { RUN: 'רץ', WALK: 'הולך', STOP: 'עומד' };
+const raw = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let thr = +raw('thr', 140) || 140, sens = SENS[raw('sens', 3)] ? +raw('sens', 3) : 3;
+$('thr').value = thr; $('sens').value = sens;
+const showCfg = () => { $('thrV').textContent = thr + ' צעדים/דקה'; $('sensV').textContent = SENS[sens][1]; };
+showCfg();
+$('thr').oninput = () => { thr = +$('thr').value; put('thr', thr); showCfg(); };
+$('sens').oninput = () => { sens = +$('sens').value; put('sens', sens); showCfg(); };
+
+let lp = 9.8, avg = 9.8, above = false, lastStep = 0, recent = [], pending = 0, cur = 'STOP', spm = 0, lastTick = 0, gotMotion = false, motionNote = '';
 function onMotion(e) {
-  const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
-  const mag = Math.sqrt(a.x*a.x + a.y*a.y + a.z*a.z);
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  gotMotion = true;
+  if (!run || !run.on) return;
   const now = performance.now();
-  lp += 0.35 * (mag - lp);          // smooth out jitter
-  avg += 0.02 * (lp - avg);         // slow baseline (~gravity)
-  const d = lp - avg;
-  if (!above && d > sensT) { above = true; peak = d; }
-  else if (above) {
-    if (d > peak) peak = d;
-    if (d < sensT * 0.3) {           // falling back = one step completed
-      above = false;
-      if (now - lastStep > 250) {     // max ~240 steps/min, rejects double counts
-        lastStep = now; steps.push(now); totalSteps++; pending++;
-      }
+  lp += .35 * (Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) - lp);
+  avg += .02 * (lp - avg);
+  const d = lp - avg, t = SENS[sens][0];
+  if (!above && d > t) above = true;
+  else if (above && d < t * .3) {
+    above = false;
+    if (now - lastStep > 250) { lastStep = now; recent.push(now); pending++; }
+  }
+}
+function cadence(now) {
+  while (recent.length && now - recent[0] > 6000) recent.shift();
+  const n = recent.length;
+  if (n < 3 || now - recent[n - 1] > 3000) return 0;
+  return (n - 1) / (recent[n - 1] - recent[0]) * 60000;
+}
+function flush() { run.by[cur === 'RUN' ? 'RUN' : 'WALK'] += pending; pending = 0; }
+function tick() {
+  const now = performance.now(), dt = (now - lastTick) / 1000;
+  lastTick = now;
+  spm = cadence(now);
+  cur = !spm ? 'STOP' : spm >= thr ? 'RUN' : 'WALK';
+  if (dt < 5) run.sec[cur] += dt; // a longer gap means the page was asleep and no steps were seen
+  flush(); show(); keep();
+}
+async function motionOn() {
+  motionNote = '';
+  if (typeof DeviceMotionEvent === 'undefined') { motionNote = 'אין חיישן צעדים'; return; }
+  if (typeof DeviceMotionEvent.requestPermission === 'function') {
+    try { if (await DeviceMotionEvent.requestPermission() !== 'granted') throw 0; } catch { motionNote = 'אין הרשאה לחיישן'; return; }
+  }
+  lp = avg = 9.8; above = false; lastStep = 0; recent = []; pending = 0; gotMotion = false;
+  addEventListener('devicemotion', onMotion);
+  setTimeout(() => { if (run && run.on && !gotMotion) { motionNote = 'אין נתוני צעדים'; say('אין נתונים מחיישן התנועה. ב-Chrome: הגדרות אתר, חיישני תנועה, לאפשר', 7000); } }, 2500);
+}
+
+// Running along the route
+// run: {on, end, ms: time before the current stretch, since, done: metres run, prog: metres along the route, slack, trail, hit}
+let wake = null, follow = true, last = null, line = [], total = 0;
+const trail = L.polyline([], { color: '#1a63ff', weight: 5, interactive: false }).addTo(map);
+const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), z = n => String(n).padStart(2, '0'); return (h ? h + ':' + z(m) : m) + ':' + z(s % 60); };
+const elapsed = () => run.ms + (run.on ? Date.now() - run.since : 0);
+const buzz = p => { if (navigator.vibrate) navigator.vibrate(p); };
+const status = (t, off) => { $('rs').textContent = t; $('rs').className = off ? 'off' : ''; };
+const lock = async () => { try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; } };
+const unlock = () => { if (wake) wake.release().catch(() => {}); wake = null; };
+document.addEventListener('visibilitychange', () => { if (run && run.on && !document.hidden) lock(); });
+const keep = () => store.set('run', run && !run.end ? { ...run, ms: elapsed(), on: false } : null);
+
+function show() {
+  $('run').hidden = !run; $('panel').hidden = !!run;
+  if (!run) return;
+  $('rt').textContent = clock(elapsed() / 1000);
+  $('rd').textContent = (run.done / 1000).toFixed(2);
+  $('rl').textContent = total ? (Math.max(0, total - run.prog) / 1000).toFixed(2) : '-';
+  const { sec, by } = run, mv = sec.RUN + sec.WALK, pr = mv ? Math.round(sec.RUN / mv * 100) : 0;
+  $('st').className = run.on ? cur : '';
+  $('sl').textContent = run.end ? 'סיכום' : run.on ? (motionNote ? 'בדרך' : NAMES[cur]) : 'מושהה';
+  $('sp').textContent = motionNote || (run.on && spm ? Math.round(spm) + ' צעדים/דקה · ' : '') + (by.RUN + by.WALK) + ' צעדים';
+  $('b1').style.width = pr + '%'; $('b2').style.width = (mv ? 100 - pr : 0) + '%';
+  $('x1').textContent = 'ריצה ' + clock(sec.RUN) + ' · ' + by.RUN + ' צעדים · ' + pr + '%';
+  $('x2').textContent = 'הליכה ' + clock(sec.WALK) + ' · ' + by.WALK + ' צעדים';
+  $('pkTxt').textContent = clock(elapsed() / 1000) + ' · ' + (run.done / 1000).toFixed(2) + ' ק"מ\n' + $('x1').textContent + '\n' + $('x2').textContent + '\n' + $('rs').textContent;
+  $('rp').textContent = run.done > 50 ? clock(elapsed() / run.done) : '-';
+  $('pause').textContent = run.on ? 'השהה' : 'המשך';
+  $('pause').hidden = $('pocket').hidden = $('follow').hidden = run.end;
+  $('stop').textContent = run.end ? 'חזרה למפה' : 'סיים';
+}
+setInterval(() => { if (run && run.on) tick(); }, 1000);
+
+function enter(state) {
+  run = state;
+  line = []; total = 0;
+  pts.forEach(p => { if (p.leg) p.leg.co.forEach(c => { const q = line[line.length - 1]; if (q) total += dist(q.c, c); line.push({ c, at: total }); }); });
+  trail.setLatLngs(run.trail); draw(); show();
+}
+function goRun() {
+  motionOn(); lastTick = performance.now(); cur = 'STOP'; spm = 0;
+  run.on = true; run.since = Date.now(); last = null; follow = centre = true;
+  lock(); status('מחכה לקליטת GPS…'); show(); keep();
+  if (watch !== null) gps(false);
+  gps(true);
+}
+function pauseRun() { flush(); run.ms = elapsed(); run.on = false; unlock(); status('הריצה מושהית'); show(); keep(); }
+
+// Nearest place on the route, looking only at the stretch the runner can have reached
+function locate(l, from, to) {
+  const kx = Math.cos(l[0] * Math.PI / 180) * 111320, ky = 110574;
+  let best = { d: Infinity, at: from };
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], seg = b.at - a.at;
+    if (b.at < from || a.at > to || !seg) continue;
+    const ax = (a.c[1] - l[1]) * kx, ay = (a.c[0] - l[0]) * ky, bx = (b.c[1] - l[1]) * kx, by = (b.c[0] - l[0]) * ky;
+    const dx = bx - ax, dy = by - ay, lo = Math.max(0, (from - a.at) / seg), hi = Math.min(1, (to - a.at) / seg);
+    const t = Math.min(hi, Math.max(lo, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(ax + dx * t, ay + dy * t);
+    if (d < best.d - 1) best = { d, at: a.at + seg * t };
+  }
+  return best;
+}
+function fix(l, acc) {
+  if (!run.on) return;
+  if (follow) map.panTo(l);
+  if (acc > 40) return status('קליטת GPS חלשה', true);
+  const now = Date.now();
+  if (!last) { last = { l, now }; run.trail.push(l); }
+  else {
+    const d = dist(last.l, l);
+    if (d > Math.max(4, acc / 3) && d / Math.max(1, (now - last.now) / 1000) < 12) {
+      run.done += d; run.slack += d; run.trail.push(l); last = { l, now };
     }
   }
-}
-
-function spmNow(now) {
-  const win = 6000;
-  while (steps.length && now - steps[0] > win) steps.shift();
-  if (steps.length < 3 || now - steps[steps.length-1] > 3000) return 0;
-  const span = steps[steps.length-1] - steps[0];
-  return span > 0 ? (steps.length - 1) / span * 60000 : 0;
-}
-
-function tick() {
-  const now = performance.now(), dt = (now - lastTick) / 1000; lastTick = now;
-  const spm = spmNow(now);
-  cur = spm === 0 ? 'STOP' : spm >= thr ? 'RUN' : 'WALK';
-  sec[cur] += dt;
-  // steps of the last second go to the current state (first steps after a stop count as walking)
-  stepsBy[cur === 'RUN' ? 'RUN' : 'WALK'] += pending; pending = 0;
-  render(spm, now);
-  if ($('pk').classList.contains('on')) pkRender();
-  saveLive();
-}
-
-// ---- keep the running workout in storage so a refresh doesn't lose it ----
-function saveLive() {
-  try { localStorage.setItem('live', JSON.stringify({startWall, sec, stepsBy, totalSteps})); } catch(e) {}
-}
-function loadLive() {
-  try {
-    const l = JSON.parse(localStorage.getItem('live') || 'null');
-    if (l && Date.now() - l.startWall < 12 * 3600 * 1000) return l;
-  } catch(e) {}
-  return null;
-}
-function clearLive() { try { localStorage.removeItem('live'); } catch(e) {} }
-
-function render(spm, now) {
-  $('state').className = 'state ' + (running ? cur : '');
-  $('lbl').textContent = running ? NAMES[cur] : 'מוכן';
-  $('spm').textContent = (spm ? Math.round(spm) : '—') + ' צעדים/דקה';
-  $('tRun').textContent = fmt(sec.RUN); $('tWalk').textContent = fmt(sec.WALK);
-  $('steps').textContent = totalSteps;
-  $('sRun').textContent = `${stepsBy.RUN} צעדים`; $('sWalk').textContent = `${stepsBy.WALK} צעדים`;
-  $('tTot').textContent = fmt(running ? (Date.now() - startWall)/1000 : sec.RUN + sec.WALK + sec.STOP);
-  const mv = sec.RUN + sec.WALK, pr = mv ? sec.RUN / mv * 100 : 0;
-  $('bRun').style.width = pr + '%'; $('bWalk').style.width = (mv ? 100 - pr : 0) + '%';
-  $('pRun').textContent = `ריצה ${Math.round(pr)}%`; $('pWalk').textContent = `הליכה ${mv ? Math.round(100-pr) : 0}%`;
-}
-
-function showErr(m) { $('err').textContent = m; $('err').style.display = 'block'; }
-
-async function start(resume) {
-  $('err').style.display = 'none';
-  if (typeof DeviceMotionEvent === 'undefined') return showErr('הדפדפן הזה לא תומך בחיישן תנועה.');
-  if (!window.isSecureContext) return showErr('צריך לפתוח את העמוד בכתובת https (למשל GitHub Pages).');
-  if (typeof DeviceMotionEvent.requestPermission === 'function') {
-    try { if (await DeviceMotionEvent.requestPermission() !== 'granted') return showErr('לא ניתנה הרשאה לחיישן התנועה.'); }
-    catch(e) { return showErr('לא ניתנה הרשאה לחיישן התנועה.'); }
-  }
-  steps = []; pending = 0; cur = 'STOP';
-  if (resume) {
-    sec = resume.sec; stepsBy = resume.stepsBy; totalSteps = resume.totalSteps; startWall = resume.startWall;
-    $('err').textContent = 'האימון שהיה פתוח חודש מהנקודה שבה נעצר.'; $('err').style.display = 'block';
-    setTimeout(() => { $('err').style.display = 'none'; }, 4000);
+  trail.setLatLngs(run.trail);
+  if (!total) { status('ריצה חופשית'); show(); return; }
+  const p = locate(l, run.prog, run.prog + 60 + run.slack * 1.5);
+  if (p.d <= 35) {
+    run.prog = p.at; run.slack = 0; run.hit = true; run.off = false;
+    if (total - run.prog < 20) { finish('הגעת לסוף המסלול, כל הכבוד!'); buzz([300, 150, 300]); return; }
+    status('אתה על המסלול');
   } else {
-    totalSteps = 0; stepsBy = {RUN:0, WALK:0}; sec = {RUN:0, WALK:0, STOP:0}; startWall = Date.now();
+    if (run.hit && !run.off) { run.off = true; buzz(500); }
+    status((run.hit ? 'סטית מהמסלול, מרחק ' : 'המרחק למסלול: ') + Math.round(p.d) + ' מ\'', run.hit);
   }
-  lp = avg = 9.8; above = false; lastStep = 0;
-  let got = false;
-  const probe = () => { got = true; window.removeEventListener('devicemotion', probe); };
-  window.addEventListener('devicemotion', probe);
-  window.addEventListener('devicemotion', onMotion);
-  setTimeout(() => { if (running && !got) showErr('לא מתקבלים נתונים מהחיישן. ב-Chrome: הגדרות ← הגדרות אתר ← חיישני תנועה ← לאפשר.'); }, 2500);
-  try { wake = await navigator.wakeLock?.request('screen'); } catch(e) {}
-  running = true; lastTick = performance.now(); saveLive();
-  timer = setInterval(tick, 1000);
-  $('go').textContent = 'סיים אימון'; $('go').className = 'stop';
-  $('pocket').style.display = 'block';
+  show(); keep();
+}
+function finish(t) {
+  flush(); run.ms = elapsed(); run.on = false; run.end = true; unlock(); pkExit(); keep(); status(t); show();
+  removeEventListener('devicemotion', onMotion);
+  const { sec, by } = run;
+  if (sec.RUN + sec.WALK > 10 || run.done > 50) {
+    let h = []; try { h = JSON.parse(raw('hist', '[]')); } catch {}
+    h.unshift({ d: Date.now(), run: sec.RUN, walk: sec.WALK, stop: sec.STOP, steps: by.RUN + by.WALK, sr: by.RUN, sw: by.WALK, m: Math.round(run.done), t: run.ms / 1000 });
+    put('hist', JSON.stringify(h.slice(0, 50)));
+  }
 }
 
-// ---- pocket mode: black screen that ignores touches; screen stays on so sensors keep working ----
-let pkTimer = null;
-function pkRender() {
-  $('pkTxt').innerHTML = `ריצה ${fmt(sec.RUN)} · ${stepsBy.RUN} צעדים<br>הליכה ${fmt(sec.WALK)} · ${stepsBy.WALK} צעדים`;
-}
-$('pocket').onclick = async () => {
-  $('pk').classList.add('on'); pkRender();
-  try { await document.documentElement.requestFullscreen?.(); } catch(e) {}
+// Pocket mode: black screen that ignores touches while the sensors keep working
+let pkTimer;
+const pkExit = () => { $('pk').hidden = true; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+$('pocket').onclick = () => { follow = true; $('pk').hidden = false; document.documentElement.requestFullscreen?.().catch(() => {}); };
+for (const ev of ['touchstart', 'mousedown']) $('pk').addEventListener(ev, e => { e.preventDefault(); clearTimeout(pkTimer); pkTimer = setTimeout(pkExit, 2000); }, { passive: false });
+for (const ev of ['touchend', 'touchcancel', 'mouseup']) $('pk').addEventListener(ev, () => clearTimeout(pkTimer));
+$('start').onclick = () => {
+  if (pts.some(p => p.leg && p.leg.wait)) return say('רגע, המסלול עוד מחושב');
+  $('list').hidden = $('set').hidden = true;
+  enter({ sec: { RUN: 0, WALK: 0, STOP: 0 }, by: { RUN: 0, WALK: 0 }, off: false, on: false, end: false, ms: 0, since: 0, done: 0, prog: 0, slack: 0, trail: [], hit: false });
+  goRun();
 };
-function pkExit() { $('pk').classList.remove('on'); try { document.fullscreenElement && document.exitFullscreen(); } catch(e) {} }
-const pk = $('pk');
-['touchstart','mousedown'].forEach(ev => pk.addEventListener(ev, e => { e.preventDefault(); clearTimeout(pkTimer); pkTimer = setTimeout(pkExit, 2000); }, {passive:false}));
-['touchend','touchcancel','mouseup'].forEach(ev => pk.addEventListener(ev, () => clearTimeout(pkTimer)));
-pk.addEventListener('touchmove', e => e.preventDefault(), {passive:false});
+$('pause').onclick = () => run.on ? pauseRun() : goRun();
+$('follow').onclick = () => { follow = true; if (dot) map.setView(dot.getLatLng(), Math.max(map.getZoom(), 16)); };
+map.on('dragstart', () => follow = false);
+$('stop').onclick = () => {
+  if (!run.end) { if (confirm('לסיים את הריצה?')) finish('הריצה הסתיימה'); return; }
+  run = null; trail.setLatLngs([]); gps(false); show(); draw();
+};
 
-function stop() {
-  running = false; clearInterval(timer); clearLive();
-  stepsBy[cur === 'RUN' ? 'RUN' : 'WALK'] += pending; pending = 0;
-  window.removeEventListener('devicemotion', onMotion);
-  try { wake?.release(); } catch(e) {} wake = null;
-  $('go').textContent = 'התחל'; $('go').className = '';
-  $('pocket').style.display = 'none'; pkExit();
-  const mv = sec.RUN + sec.WALK;
-  if (mv > 10) saveHist({d: Date.now(), run: sec.RUN, walk: sec.WALK, stop: sec.STOP, steps: totalSteps, sr: stepsBy.RUN, sw: stepsBy.WALK});
-  render(0, performance.now());
+// Saved routes
+function list() {
+  const box = $('list'), all = store.get('saved', []);
+  box.replaceChildren();
+  const btn = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; return b; };
+  const line = (...b) => { const d = document.createElement('div'); d.append(...b); box.append(d); };
+  if (pts.length > 1) line(btn('שמור את המסלול הנוכחי', () => {
+    if (pts.some(p => p.leg && p.leg.wait)) return say('רגע, המסלול עוד מחושב');
+    const name = prompt('שם המסלול', 'ריצה ' + $('dist').textContent);
+    if (!name) return;
+    const ok = store.set('saved', [{ name, pts: pack() }, ...all]);
+    say(ok ? 'נשמר' : 'השמירה נכשלה'); list();
+  }));
+  all.forEach((r, i) => line(
+    btn(r.name, () => { remember(); pts = unpack(r.pts); draw(); fit(); box.hidden = true; }),
+    btn('מחק', () => { if (confirm('למחוק את "' + r.name + '"?')) { all.splice(i, 1); store.set('saved', all); list(); } })));
+  if (!box.children.length) box.textContent = 'אין עדיין מסלולים שמורים';
 }
-
-// keep the screen awake again after returning to the page
-document.addEventListener('visibilitychange', async () => {
-  if (running && document.visibilityState === 'visible') { try { wake = await navigator.wakeLock?.request('screen'); } catch(e) {} lastTick = performance.now(); }
-});
-
-$('go').onclick = () => running ? stop() : start(loadLive());
-
-function loadHist() { try { return JSON.parse(localStorage.getItem('hist') || '[]'); } catch(e) { return []; } }
-function saveHist(r) { const h = loadHist(); h.unshift(r); try { localStorage.setItem('hist', JSON.stringify(h.slice(0, 50))); } catch(e) {} drawHist(); }
-function drawHist() {
-  const h = loadHist();
-  $('hist').innerHTML = h.length ? h.map(r => {
-    const mv = r.run + r.walk, p = mv ? Math.round(r.run / mv * 100) : 0;
-    const dt = new Date(r.d).toLocaleString('he-IL', {day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'});
-    const st = r.sr != null ? `<span>צעדים: ריצה <b>${r.sr}</b> · הליכה ${r.sw}</span>` : '';
-    return `<li><span>${dt}</span><span>ריצה <b>${fmt(r.run)}</b> · הליכה ${fmt(r.walk)} · <b>${p}%</b></span>${st}</li>`;
-  }).join('') : '<li>עדיין אין אימונים</li>';
+function history_() {
+  const box = $('list'); box.replaceChildren();
+  let h = []; try { h = JSON.parse(raw('hist', '[]')); } catch {}
+  for (const x of h) {
+    const p = document.createElement('p'), mv = x.run + x.walk;
+    p.textContent = new Date(x.d).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
+      + (x.m ? ' · ' + (x.m / 1000).toFixed(2) + ' ק"מ' : '') + (x.t ? ' · ' + clock(x.t) : '')
+      + ' · ריצה ' + clock(x.run) + (x.sr != null ? ' (' + x.sr + ' צעדים)' : '') + ' · הליכה ' + clock(x.walk) + (x.sw != null ? ' (' + x.sw + ' צעדים)' : '')
+      + ' · ' + (mv ? Math.round(x.run / mv * 100) : 0) + '% ריצה';
+    box.append(p);
+  }
+  if (!h.length) return box.textContent = 'עדיין אין אימונים';
+  const d = document.createElement('div'), b = document.createElement('button');
+  b.textContent = 'מחק היסטוריה';
+  b.onclick = () => { if (confirm('למחוק את כל ההיסטוריה?')) { put('hist', '[]'); history_(); } };
+  d.append(b); box.append(d);
 }
-$('clr').onclick = () => { try { localStorage.removeItem('hist'); } catch(e) {} drawHist(); };
-drawHist(); render(0, 0);
-// a workout was running before the refresh: pick it up automatically
-const pendingLive = loadLive();
-if (pendingLive) {
-  sec = pendingLive.sec; stepsBy = pendingLive.stepsBy; totalSteps = pendingLive.totalSteps; render(0, 0);
-  $('go').textContent = 'המשך אימון';
-  $('err').textContent = 'יש אימון שמור. לחץ "המשך אימון" כדי להמשיך מאותה נקודה.'; $('err').style.display = 'block';
-  // browsers without a permission prompt can resume on their own
-  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission !== 'function') start(pendingLive);
+let open_ = '';
+function sheet(name, fill) {
+  const same = open_ === name && !($('list').hidden && $('set').hidden);
+  open_ = name;
+  $('list').hidden = same || name === 'cfg'; $('set').hidden = same || name !== 'cfg';
+  if (!same && fill) fill();
 }
+$('saved').onclick = () => sheet('saved', list);
+$('hist').onclick = () => sheet('hist', history_);
+$('cfg').onclick = () => sheet('cfg');
+
+$('share').onclick = async () => {
+  const url = location.href.split('#')[0] + '#' + pts.map(p => (p.leg && p.leg.st ? 's' : '') + p.ll.map(n => n.toFixed(5)).join(',')).join(';');
+  try { if (navigator.share) await navigator.share({ title: 'מסלול ריצה', url }); else { await navigator.clipboard.writeText(url); say('הקישור הועתק'); } }
+  catch (e) { if (e.name !== 'AbortError') prompt('העתק את הקישור', url); }
+};
+
+// Start: shared link, then the last route, then the current location
+function fromLink() {
+  if (run) return false;
+  const h = location.hash.slice(1);
+  if (!/^s?-?\d/.test(h)) return false;
+  const a = h.split(';').map(x => ({ st: x[0] === 's', ll: x.replace('s', '').split(',').map(Number) }));
+  if (a.some(p => p.ll.length !== 2 || !p.ll.every(isFinite))) return false;
+  if (pts.length) remember();
+  pts = a.map(p => ({ ll: p.ll, leg: null }));
+  a.forEach((p, i) => { if (i) pts[i].leg = makeLeg(pts[i - 1], pts[i], p.st); });
+  history.replaceState(null, '', location.pathname + location.search);
+  return true;
+}
+pts = unpack(store.get('now', []));
+const old = store.get('run', null);
+if (old && (old.sec || old.trail)) { enter({ sec: { RUN: 0, WALK: 0, STOP: 0 }, by: { RUN: 0, WALK: 0 }, ...old }); status('הריצה מושהית. לחץ "המשך"'); }
+const linked = fromLink();
+addEventListener('hashchange', () => { if (fromLink()) { draw(); fit(); } });
+showSnap(); draw();
+if (linked || pts.length) fit(); else gps(true, true);
+say('כל לחיצה על המפה מוסיפה נקודה');
 }
 </script>
 </body>
